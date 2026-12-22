@@ -14,6 +14,7 @@ from tkinter import messagebox, filedialog
 
 from . import ui
 from .remote import RemoteWindow
+from .sites import Pairing
 
 APP = "Odus" if Path(sys.executable).stem.lower() == "odus" else "Commands"
 from .sky import PALETTES, Sky, selected_theme, themes
@@ -51,6 +52,8 @@ class Workspace:
         self.brand.pack(fill="x")
         self.heading("SESSIONS")
         self.button(self.sidebar, "＋  SSH connection", lambda: RemoteWindow(self)).pack(fill="x", padx=12)
+        self.pairing = Pairing(root)
+        self.button(self.sidebar, "Website access", self.pairing.toggle).pack(fill="x", padx=12)
         self.heading("QUICK ACTIONS")
         for label, line in [("Install an app", "odus install "), ("Download file", 'odus download-file ""'),
                             ("View speed limits", "odus managers"), ("Command guide", "help")]:
@@ -350,6 +353,7 @@ class Workspace:
                     pass
 
     def close(self):
+        self.pairing.stop()
         self.terminate()
         self.root.destroy()
 

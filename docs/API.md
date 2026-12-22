@@ -169,3 +169,28 @@ session and is never sent to SSH hosts.
   `text`. Each request sends one message and reads one reply.
 - `fs.list`, `fs.read` and `fs.create` take `path`. Create also requires
   `text` and refuses to overwrite a file. Use `fs.trash` for removal.
+
+
+### Website access
+
+Choose **Website access**, enter the site's exact HTTPS origin and copy the
+10-minute code. Clicking Website access again disconnects it. A website can use
+the following function after the user pastes the code. Each request asks for
+approval. Browser local-network permission and site CSP must allow loopback.
+
+```js
+async function requestCommands(pairing, method, params = {}) {
+  const [port, code] = pairing.split(":")
+  if (!/^\d+$/.test(port)) throw Error("Invalid pairing port")
+  const response = await fetch("http://127.0.0.1:" + port + "/api", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + code, "Content-Type": "application/json" },
+    body: JSON.stringify({ method, params })
+  })
+  return response.json()
+}
+```
+
+The browser interface supports time.now, net.https, web.health, net.exchange,
+fs.list, fs.read, fs.create and fs.hash. Use absolute local file paths.
+The authenticated native API provides shell and session operations.

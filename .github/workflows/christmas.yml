@@ -27,8 +27,9 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == schedule && $(date -u +%F) != 2026-12-24 ]]; then exit 0; fi
           target=$(date -u -d '2026-12-24 13:45:00 UTC' +%s)
           check_release() {
-            metadata=$(gh release view "$TAG" --json assets,isDraft,body)
-            if [[ $(jq -r '.isDraft' <<< "$metadata") == false ]]; then exit 0; fi
+            metadata=$(gh api "repos/$GH_REPO/releases/492854385")
+            jq -e --arg tag "$TAG" '.tag_name == $tag' <<< "$metadata"
+            if [[ $(jq -r '.draft' <<< "$metadata") == false ]]; then exit 0; fi
             jq -e '.body == "CHRISTMAS UPDATE!!!!!"' <<< "$metadata"
             for asset in commands-python.zip Commands-Setup.exe Commands.dmg Commands-macOS.app.zip commands_1.2.0_amd64.deb commands-1.2.0.x86_64.rpm; do
               jq -e --arg file "$asset" 'any(.assets[]; .name == $file and .state == "uploaded" and .size > 0)' <<< "$metadata"
@@ -40,4 +41,4 @@ jobs:
           if (( remaining > 10 )); then sleep "$((remaining - 10))"; fi
           check_release
           while (( $(date -u +%s) < target )); do sleep 0.2; done
-          gh release edit "$TAG" --draft=false --latest
+          gh api --method PATCH "repos/$GH_REPO/releases/492854385" -F draft=false -f make_latest=true --silent
