@@ -10,14 +10,14 @@ IS_WIN = term.IS_WIN
 CONFIG_DIR = (os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Commands") if IS_WIN
               else os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "commands"))
 
-# Each theme keeps the black console of CMD but gives every kind of word its own color.
+# Commands' default theme is a cool, high-contrast workspace with coral accents.
 THEMES = {
-    "commands": {  # default: warm amber paths, cool cyan prompt
-        "text": (214, 214, 214), "dim": (110, 110, 118), "path": (240, 178, 62), "glyph": (86, 200, 236),
-        "git": (150, 130, 230), "err": (255, 98, 98), "ok": (110, 214, 128), "warn": (246, 200, 90),
-        "builtin": (110, 214, 160), "exe": (126, 200, 255), "odus": (214, 140, 255), "cmdlet": (98, 160, 255),
-        "unknown": (255, 98, 98), "string": (236, 210, 120), "flag": (120, 200, 210), "op": (230, 120, 170),
-        "var": (100, 220, 220), "accent": (240, 178, 62), "title": (255, 255, 255), "sel": (40, 60, 90),
+    "commands": {
+        "text": (222, 230, 244), "dim": (144, 163, 185), "path": (161, 213, 255), "glyph": (255, 175, 147),
+        "git": (201, 175, 255), "err": (255, 125, 143), "ok": (109, 224, 190), "warn": (255, 211, 135),
+        "builtin": (109, 224, 190), "exe": (158, 207, 255), "odus": (216, 180, 255), "cmdlet": (147, 190, 255),
+        "unknown": (255, 125, 143), "string": (246, 216, 157), "flag": (145, 217, 228), "op": (255, 175, 147),
+        "var": (155, 224, 200), "accent": (255, 175, 147), "title": (245, 248, 255), "sel": (40, 60, 83),
     },
     "classic": {  # as close to old CMD as it gets, a few hints of color
         "text": (192, 192, 192), "dim": (128, 128, 128), "path": (192, 192, 192), "glyph": (192, 192, 192),
@@ -169,6 +169,18 @@ def say(*parts, end="\n"):
         print(*parts, end=end, flush=True)
     except UnicodeEncodeError:
         print(*(p.encode("ascii", "replace").decode() for p in parts), end=end, flush=True)
+
+
+def chip(text: str, role: str = "accent") -> str:
+    if not color_on():
+        return f"[{text}]"
+    return f"{bg('sel')}{fg(role)}{BOLD} {text} {RESET}"
+
+
+def rule(label: str = "") -> str:
+    cols, _ = term.size()
+    prefix = f" {label} " if label else ""
+    return paint(prefix + "─" * max(0, min(cols - 1, 100) - vwidth(prefix)), "dim")
 
 
 def human(n: float) -> str:

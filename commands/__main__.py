@@ -31,7 +31,7 @@ def write_launcher() -> str:
             body = f'@echo off\r\n"{python_exe()}" "{target}" %*\r\nexit /b %errorlevel%\r\n'
     else:
         path = os.path.join(folder, "commands")
-        if target.endswith((".sh", ".command")):  # a standalone download runs by itself
+        if (single and target == single) or target.endswith((".sh", ".command")):  # a standalone download runs by itself
             body = f'#!/bin/sh\nexec "{target}" "$@"\n'
         else:
             body = f'#!/bin/sh\nexec "{python_exe()}" "{target}" "$@"\n'

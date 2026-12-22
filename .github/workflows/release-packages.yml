@@ -1,0 +1,72 @@
+name: Build Windows and Linux release packages
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v1.1.0']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python build.py windows
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/commands.bat
+            dist/Commands-Setup.exe
+          if-no-files-found: error
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python build.py linux source
+      - name: Build Debian and RPM packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm ruby ruby-dev build-essential
+          sudo gem install --no-document fpm
+          chmod +x dist/commands-linux.sh
+          fpm -s dir -t deb -n commands -v 1.1.0 -a all -p dist/commands_1.1.0_all.deb dist/commands-linux.sh=/usr/bin/commands
+          fpm -s dir -t rpm -n commands -v 1.1.0 -a noarch -p dist/commands-1.1.0.noarch.rpm --rpm-os linux dist/commands-linux.sh=/usr/bin/commands
+          dpkg-deb --info dist/*.deb
+          rpm -qip dist/*.rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/commands-linux.sh
+            dist/*.deb
+            dist/*.rpm
+            dist/commands-python.zip
+          if-no-files-found: error
+  release:
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Upload to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --title "Commands 1.1.0" --notes "Commands 1.1.0"
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

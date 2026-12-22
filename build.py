@@ -283,18 +283,24 @@ def main():
         if os.path.exists(p):
             os.remove(p)
     print(f"Building Commands v{version}")
-    print("Windows (.bat)")
-    build_cmd(version, windows_zip())
-    app = app_tar_gz()
-    for osname in ("macos", "linux"):
-        print("macOS (.command)" if osname == "macos" else "Linux (.sh)")
-        build_sh(version, osname, app)
-    print("Python (.zip)")
-    build_python_zip(version)
+    targets = set(sys.argv[1:] or ("windows", "macos", "linux", "source"))
+    if targets - {"windows", "macos", "linux", "source"}:
+        sys.exit("Use: python build.py [windows] [macos] [linux] [source]")
+    if "windows" in targets:
+        print("Windows (.bat)")
+        build_cmd(version, windows_zip())
+    if targets & {"macos", "linux"}:
+        app = app_tar_gz()
+        for osname in ("macos", "linux"):
+            if osname in targets:
+                build_sh(version, osname, app)
+    if "source" in targets:
+        build_python_zip(version)
     print(f"\nBuilt Commands v{version}:")
     for name in ("commands.bat", "commands-macos.command", "commands-linux.sh", "commands-python.zip"):
-        size = os.path.getsize(os.path.join(DIST, name))
-        print(f"  dist/{name}  ({size / 1e6:.1f} MB)")
+        if os.path.isfile(os.path.join(DIST, name)):
+            size = os.path.getsize(os.path.join(DIST, name))
+            print(f"  dist/{name}  ({size / 1e6:.1f} MB)")
     print(f"Upload all four to a GitHub release tagged v{version}.")
 
 

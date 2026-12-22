@@ -12,7 +12,7 @@
 <body>
   <div class="brand">
     <img src="commands-logo.png" alt="Commands logo" width="820" height="838">
-    <h1>Commands<span class="cursor">_</span></h1>
+    <div><h1>Commands</h1><p class="tagline">Terminal workspace · Odus built in</p></div>
   </div>
 
   <button class="download" id="download">Download</button>
@@ -36,7 +36,7 @@
 
 <script>
   const REPO = "ArthWarrior3201/Commands";
-  const PAGES_VERSION = "2";
+  const PAGES_VERSION = "3";
   const API = "https://api.github.com/repos/" + REPO;
   const $ = id => document.getElementById(id);
   const button = $("download"), panel = $("panel"), options = $("options"), status = $("status");
@@ -86,7 +86,7 @@
 
   function card(id, name, asset, note) {
     const a = document.createElement("a");
-    if (id === "windows" || id === "macos" || id === "linux") {
+    if ((id === "windows" || id === "macos" || id === "linux") && !/\.(exe|dmg|deb|rpm|zip)$/i.test(asset.name)) {
       // these go through the thank-you page, which starts the download and shows how to start it
       const q = new URLSearchParams({ os: id, file: asset.browser_download_url, name: asset.name });
       if (current || latest) q.set("v", (current || latest).tag_name || "");
@@ -119,15 +119,19 @@
     const py = find("-python.zip", ".py");
     current = release;
     options.replaceChildren();
-    if (win) options.append(card("windows", "Windows", win, ""));
-    if (mac) options.append(card("macos", "macOS", mac, ""));
-    if (linux) options.append(card("linux", "Linux", linux, ""));
+    for (const [id, title, ext] of [["windows", "Windows installer", ".exe"], ["macos", "macOS disk image", ".dmg"], ["linux", "Debian / Ubuntu", ".deb"], ["linux", "Fedora / RHEL", ".rpm"], ["macos", "macOS app ZIP", ".app.zip"]]) {
+      const native = find(ext);
+      if (native) options.append(card(id, title, native, ""));
+    }
+    if (win) options.append(card("windows", "Windows portable", win, ""));
+    if (mac) options.append(card("macos", "macOS portable", mac, ""));
+    if (linux) options.append(card("linux", "Linux portable", linux, ""));
     if (py) {
       const p = card("python", "Python", py, "any system");
       p.classList.add("python");
       options.append(p);
     }
-    if (!win && !mac && !linux && !py) {
+    if (!options.children.length) {
       const none = document.createElement("div");
       none.className = "none";
       none.textContent = "This release has no downloads for Windows, macOS or Linux.";

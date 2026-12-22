@@ -525,13 +525,14 @@ def cmd_help(ctx):
         seen.add(id(b))
         cats.setdefault(b.cat, []).append(b)
     cols, _ = term.size()
-    ui.say(ui.b(f"Commands {VERSION}") + ui.dim("  - every CMD and PowerShell command works too, plus Odus."))
+    ui.say(ui.rule("COMMAND DIRECTORY"))
+    ui.say(ui.b(f"Commands {VERSION}") + ui.dim("  ·  built-ins, scripts, system tools and Odus"))
     ui.say()
     w = 14
     for cat in CAT_ORDER + sorted(set(cats) - set(CAT_ORDER)):
         if cat not in cats:
             continue
-        ui.say(ui.acc(cat))
+        ui.say(ui.chip(cat.upper()))
         for b in sorted(cats[cat], key=lambda b: b.name):
             summ = b.summary
             if len(summ) > cols - w - 4:
@@ -539,7 +540,7 @@ def cmd_help(ctx):
             ui.say("  " + ui.paint(ui.pad(b.name, w), "builtin", bold=True) + summ)
         ui.say()
     ui.say(ui.acc("Odus") + ui.dim(" (runs by itself for these words)"))
-    ui.say("  " + ui.paint(ui.pad("install", w), "odus", bold=True) + "install Google Chrome · uninstall · update · search")
+    ui.say("  " + ui.paint(ui.pad("install", w), "odus", bold=True) + "install BitFire · install Google Chrome · uninstall · update")
     ui.say("  " + ui.paint(ui.pad("compress", w), "odus", bold=True) + "videos/photos · compress-app · download <link> · clone")
     ui.say("  " + ui.paint(ui.pad("fast / ufa", w), "odus", bold=True) + "presets: fast update · ufa compress *.mp4")
     ui.say()
@@ -743,10 +744,6 @@ def cmd_sudo(ctx):
 # ---------------------------------------------------------------- Odus
 @builtin("odus-get", cat="Odus", hidden=True, summary="Download Odus.")
 def cmd_odus_get(ctx):
-    have = backends.find_odus()
-    if have:
-        ui.say(ui.ok(f"Odus is already here: {have}"))
-        return 0
     ui.say("Downloading Odus from github.com/ArthWarrior3201/Odus ...")
     try:
         p = backends.download_odus()

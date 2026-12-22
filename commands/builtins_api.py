@@ -187,8 +187,8 @@ def make_icon(path):
 
 
 WT_SCHEME = {
-    "name": "Commands", "background": "#0C0C0C", "foreground": "#D6D6D6", "cursorColor": "#F0B23E",
-    "selectionBackground": "#283C5A", "black": "#0C0C0C", "red": "#FF6262", "green": "#6ED680",
+    "name": "Commands", "background": "#131E2C", "foreground": "#DEE6F4", "cursorColor": "#FFAF93",
+    "selectionBackground": "#283C5A", "black": "#131E2C", "red": "#FF7D8F", "green": "#6DE0BE",
     "yellow": "#F6C85A", "blue": "#62A0FF", "purple": "#D68CFF", "cyan": "#56C8EC", "white": "#D6D6D6",
     "brightBlack": "#6E6E76", "brightRed": "#FF8A8A", "brightGreen": "#96EBA6", "brightYellow": "#FFDC8A",
     "brightBlue": "#8CBCFF", "brightPurple": "#E6B4FF", "brightCyan": "#8CDCF5", "brightWhite": "#FFFFFF",
@@ -255,7 +255,7 @@ def setup_terminal(icon):
     frag = {"profiles": [{
         "name": "Commands", "commandline": '"{}" {}'.format(*start_command()),
         "startingDirectory": "%USERPROFILE%", "icon": icon, "colorScheme": "Commands",
-        "font": {"face": "Cascadia Mono", "size": 11}, "cursorShape": "bar", "padding": "10",
+        "font": {"face": "Cascadia Mono", "size": 11}, "cursorShape": "bar", "padding": "16",
         "tabTitle": "Commands", "suppressApplicationTitle": False,
         "guid": "{c0fdfa11-c0de-4c0d-b0b0-0000c0ffee01}"}], "schemes": [WT_SCHEME]}
     path = os.path.join(base, "commands.json")

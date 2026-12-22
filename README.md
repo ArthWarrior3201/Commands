@@ -1,12 +1,13 @@
 # Commands
 
-A command prompt with the CMD feel - black screen, a path and a prompt, every
-CMD and PowerShell command you know - but its own look and a lot more inside.
+Commands 1.1 is a cross-platform terminal workspace with a redesigned interface, live context, command completion, and Odus 1.1 integrated.
 
 ```
-▌Commands [Version 1.0.0]
+COMMANDS  [1.1.0]
+Terminal workspace  [ODUS 1.1]
 
-C:\Users\TestAdmin\Projects (main) › install vlc && ports
+[READY]  ~/Projects  git main
+  ❯ fastplus install BitFire
 ```
 
 Works on Windows, macOS and Linux. The downloads need nothing else installed.
@@ -17,15 +18,15 @@ Get it from the [releases page](https://github.com/ArthWarrior3201/Commands/rele
 The Windows, macOS and Linux downloads are **standalone**: Python is packed
 inside, so there's nothing else to install.
 
-- **Windows:** `commands.bat` - double-click it or run it in Command Prompt.
-- **macOS:** `commands-macos.command` - in Terminal run
+- **Windows:** `Commands-Setup.exe`, or `commands.bat` - double-click it or run it in Command Prompt.
+- **macOS:** `Commands.dmg` (drag Commands.app to Applications), or `commands-macos.command` - in Terminal run
   `chmod +x commands-macos.command` once, then double-click it (or run
   `sh commands-macos.command`). Works on Intel and Apple Silicon Macs. It isn't
   signed by Apple, so the first time right-click it and choose Open.
   On **macOS Tahoe 26 Developer Beta or newer** right-click → Open no longer
   gets past the warning; run this instead, then double-click it:
   `xattr -d com.apple.quarantine ~/Downloads/commands-macos.command`
-- **Linux:** `commands-linux.sh` - `sh commands-linux.sh` (or `chmod +x` it and
+- **Linux:** the `.deb` or `.rpm` for your distribution, or `commands-linux.sh` - `sh commands-linux.sh` (or `chmod +x` it and
   run `./commands-linux.sh`). x86_64 and ARM64.
 - **Python:** `commands-python.zip` - the source files for any system that has
   **Python 3.9 or newer**. Unzip it and run `python run.py`.
@@ -75,8 +76,7 @@ Force one with a prefix: `ps: …`, `cmd: …`, `sh: …`, `odus: …`. A word C
 doesn't know but Odus understands (`fast update all my apps`) goes to Odus.
 Pipes work between all of them: `dir /b | grep -i log | count`.
 
-Odus is found in `%COMMANDS_ODUS%`, `~/Odus/odus.py`, or on PATH. `odus get`
-downloads it if it's missing.
+Odus 1.1 is included. `odus get` downloads the latest compatible edition from GitHub. `install BitFire`, `fast install BrowseNOW`, and `ufa install ProWhiteboard` discover compatible release assets from public ArthWarrior3201 repositories.
 
 **First start:** if Odus isn't on your PATH yet, Commands asks once whether to
 add it. Yes: its folder goes straight into the registry (never `setx`), with a

@@ -1,4 +1,3 @@
-"""Commands - a command prompt with the CMD feel, its own look, Odus built in,
-and the Commands API for apps."""
+"""Commands, a cross-platform terminal workspace with Odus and the Commands API."""
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"

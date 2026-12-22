@@ -1,17 +1,17 @@
 /* Commands download page */
 :root {
-  --bg: #07080e;
-  --bg-2: #0c0e18;
-  --card: #10131f;
-  --card-hover: #151a2a;
-  --line: #222842;
+  --bg: #131e2c;
+  --bg-2: #172536;
+  --card: #1b2b3d;
+  --card-hover: #23384d;
+  --line: #334b62;
   --text: #eef1ff;
-  --muted: #8f97b8;
-  --cyan: #19d8ff;
-  --blue: #5b8cff;
-  --purple: #a64dff;
-  --green: #8cff3a;
-  --gradient: linear-gradient(100deg, var(--cyan), var(--purple) 55%, var(--green));
+  --muted: #a5b8cc;
+  --cyan: #a1d5ff;
+  --blue: #9ecfff;
+  --purple: #ffaf93;
+  --green: #6de0be;
+  --gradient: linear-gradient(110deg, #ffaf93, #ffd2ad);
   --mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
 }
 
@@ -55,7 +55,7 @@ body {
 }
 .brand h1 {
   margin: 0;
-  font-family: var(--mono);
+  font-family: system-ui, sans-serif;
   font-size: 3.4rem;
   font-weight: 700;
   line-height: 1;
@@ -80,7 +80,7 @@ button.download {
   color: #05060b;
   background: var(--gradient);
   border: 0;
-  border-radius: 999px;
+  border-radius: 10px;
   padding: 14px 48px;
   cursor: pointer;
   box-shadow: 0 0 34px rgba(91, 140, 255, .35);
@@ -286,3 +286,6 @@ footer { margin-top: 44px; color: var(--muted); font-size: .85rem; }
   .info .row { flex-direction: column; gap: 2px; }
   .info .value { text-align: left; }
 }
+
+.tagline { margin: 8px 0 0; color: var(--muted); font-size: .95rem; text-align: left; }
+.options span { overflow-wrap: anywhere; }

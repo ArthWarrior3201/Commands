@@ -508,25 +508,30 @@ class Shell:
             d = nd
         return None
 
+    def context_line(self) -> str:
+        cwd = os.getcwd()
+        home = os.path.expanduser("~")
+        if cwd == home or cwd.startswith(home + os.sep):
+            cwd = "~" + cwd[len(home):]
+        status = ui.chip("READY" if self.last_rc == 0 else f"EXIT {self.last_rc}",
+                         "ok" if self.last_rc == 0 else "err")
+        if self.last_duration >= 0.1:
+            status += "  " + ui.dim(f"{self.last_duration:.1f}s")
+        branch = self.git_branch()
+        context = ui.paint(cwd, "path", bold=True)
+        if branch:
+            context += "  " + ui.paint(f"git {branch}", "git")
+        if envtools.is_admin():
+            context += "  " + ui.chip("ADMIN", "warn")
+        return f"{status}  {context}"
+
     def prompt(self) -> str:
         tpl = self.config.get("prompt")
         if tpl:
             return self._cmd_prompt(tpl)
-        cwd = os.getcwd()
-        home = os.path.expanduser("~")
-        shown = cwd
-        p = ui.paint(shown, "path")
-        br = self.git_branch()
-        if br:
-            p += ui.paint(f" ({br})", "git")
-        if self.last_rc not in (0, None):
-            p += ui.paint(f" [{self.last_rc}]", "err")
-        if self.last_duration >= 5:
-            p += ui.paint(f" {self.last_duration:.0f}s", "dim")
-        if envtools.is_admin():
-            p += ui.paint(" admin", "warn")
-        glyph = ui.paint("›", "err" if self.last_rc not in (0, None) else "glyph", bold=True)
-        return f"{p} {glyph} "
+        if not term.is_tty():
+            return os.getcwd() + " > "
+        return ui.paint("  ❯ ", "err" if self.last_rc else "glyph", bold=True)
 
     def _cmd_prompt(self, tpl):
         cwd = os.getcwd()
@@ -654,7 +659,19 @@ class Shell:
     def banner(self):
         if not self.config.get("banner", True):
             return
-        ui.say(ui.paint("▌", "accent") + ui.b("Commands") + ui.dim(f" [Version {VERSION}]"))
+        if not term.is_tty():
+            ui.say(f"Commands {VERSION}")
+            return
+        odus_version = backends.odus_version()
+        ui.say()
+        ui.say(ui.rule())
+        ui.say("  " + ui.paint("COMMANDS", "title", bold=True) + "  " + ui.chip(VERSION))
+        ui.say("  " + ui.dim("Terminal workspace") + "  " +
+               ui.chip(f"ODUS {odus_version}" if odus_version else "ODUS · GET", "odus"))
+        ui.say(ui.rule())
+        ui.say("  " + ui.paint("help", "builtin") + ui.dim("  commands    ") +
+               ui.paint("install BitFire", "odus") + ui.dim("  apps"))
+        ui.say("  " + ui.dim("Tab  complete     Ctrl+R  history     Ctrl+L  clear"))
         ui.say()
 
     # -------------------------------------------------------------- loop
@@ -680,6 +697,8 @@ class Shell:
                 ui.say(self.notices.pop(0))
             try:
                 if tty:
+                    if not self.config.get("prompt"):
+                        ui.say(self.context_line())
                     line = ed.read(self.prompt())
                 else:
                     try:

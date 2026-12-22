@@ -245,11 +245,20 @@ def odus_candidates():
     if env:
         yield env
     here = os.path.dirname(os.path.abspath(__file__))
-    yield os.path.join(here, "odus", "odus.py")  # copy shipped inside Commands
-    yield os.path.join(ui.CONFIG_DIR, "odus", "odus.py")  # downloaded by 'odus get'
+    updated = os.path.join(ui.CONFIG_DIR, "odus", "odus.py")
+    bundled_odus = os.path.join(here, "odus", "odus.py")
+    try:
+        with open(updated, encoding="utf-8") as f:
+            version = re.search(r'^VERSION = "(\d+)\.(\d+)', f.read(), re.M)
+        if version and tuple(map(int, version.groups())) >= (1, 1):
+            yield updated
+    except OSError:
+        pass
+    yield bundled_odus  # Odus 1.1 shipped inside Commands
+    yield updated
     yield os.path.join(HOME, "Odus", "odus.py")
     yield os.path.join(HOME, "Odus", "dist", "odus.py")
-    for name in ("odus.py", "odus.cmd", "odus.sh", "odus"):
+    for name in ("odus.py", "odus.bat", "odus.cmd", "odus.command", "odus.sh", "odus"):
         p = shutil.which(name)
         if p:
             yield p
@@ -262,7 +271,7 @@ def find_odus():
     if _odus_path is False:
         _odus_path = None
         for p in odus_candidates():
-            if p and os.path.isfile(p) and p.lower().endswith((".py", ".cmd", ".sh")) or \
+            if p and os.path.isfile(p) and p.lower().endswith((".py", ".bat", ".cmd", ".command", ".sh")) or \
                     (p and os.path.isfile(p) and not IS_WIN):
                 try:
                     with open(p, encoding="utf-8", errors="replace") as fh:
@@ -358,7 +367,7 @@ def run_odus(argv: list, stdin_text=None, capture=False):
     low = p.lower()
     if low.endswith(".py"):
         cmd = [python_exe(), p] + list(argv)
-    elif low.endswith(".cmd"):
+    elif low.endswith((".cmd", ".bat")):
         cmd = [python_exe(), "-x", p] + list(argv)  # single-file build: skip the batch line
     else:
         cmd = [python_exe(), p] + list(argv)
@@ -386,7 +395,15 @@ def download_odus() -> str | None:
         data = r.read()
     if b"Odus" not in data[:20000]:
         raise OSError("the download doesn't look like Odus")
-    with open(dest, "wb") as f:
-        f.write(data)
+    if not re.search(rb'^VERSION = "(?:[2-9]\d*|1\.(?:[1-9]\d*))(?:\.\d+)?"', data, re.M):
+        raise OSError("Odus 1.1 or newer is required")
+    fd, tmp = tempfile.mkstemp(dir=dest_dir, suffix=".py")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, dest)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     reset_odus()
     return dest
