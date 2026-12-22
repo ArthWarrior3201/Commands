@@ -14,6 +14,11 @@ from __future__ import annotations
 
 import difflib
 import glob
+import http.client
+import tempfile
+import tarfile
+import zipfile
+from pathlib import Path
 import json
 import os
 import re
@@ -29,7 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
 
-VERSION = "1.1"
+VERSION = "1.2"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 OS_NAME = "windows" if IS_WIN else "macos" if IS_MAC else "linux"
@@ -59,13 +64,15 @@ class Preset:
     downloads: int          # parallel-download hint for managers that support it
     priority: str           # "low" | "normal" | "high"
     confirm: bool           # ask before changing anything
+    network_mib: int
+    disk_mib: int
 
 
 PRESETS = {
-    "standard": Preset("standard", "Standard", 1, 1, 1, "normal", True),
-    "fast": Preset("fast", "Fast", 1, 1, 3, "low", True),
-    "fastplus": Preset("fastplus", "Fast+", 2, 3, 10, "normal", True),
-    "ufa": Preset("ufa", "Ultra-Fast Actions", 0, 8, 20, "high", False),
+    "standard": Preset("standard", "Standard", 1, 1, 1, "normal", True, 2, 4),
+    "fast": Preset("fast", "Fast", 1, 1, 3, "low", True, 6, 12),
+    "fastplus": Preset("fastplus", "Fast+", 2, 3, 10, "normal", True, 20, 40),
+    "ufa": Preset("ufa", "Ultra-Fast Actions", 0, 8, 20, "high", False, 80, 160),
 }
 PRESET_NAMES = {
     "standard": ["standard", "std", "normal", "default", "regular", "slow"],
@@ -95,7 +102,8 @@ VERBS = {
                      "app-compress", "compress-program", "compress-programs"],
     "decompress-app": ["decompress-app", "decompress-apps", "uncompress-app", "uncompact", "decompact",
                        "expand-app", "restore-app"],
-    "download": ["download", "dl", "fetch", "clone", "yt", "youtube", "ytdl", "download-video",
+    "otk": ["otk"],
+    "download": ["download", "download-file", "dl", "fetch", "clone", "yt", "youtube", "ytdl", "download-video",
                  "download-audio", "save-video", "get-video", "download-repo"],
     "path": ["path", "paths"],
     "path-add": ["add-to-path", "path-add", "addpath"],
@@ -193,7 +201,8 @@ class Manager:
 
 
 def _apt_tune(p: Preset):
-    args = []
+    args = ["-o", f"Acquire::http::Dl-Limit={p.network_mib * 1024}",
+            "-o", f"Acquire::https::Dl-Limit={p.network_mib * 1024}"]
     if p.downloads >= 10:
         args += ["-o", "Acquire::Queue-Mode=access"]  # one download queue per mirror
     if p.downloads >= 20:
@@ -202,7 +211,7 @@ def _apt_tune(p: Preset):
 
 
 def _dnf_tune(p: Preset):
-    args = []
+    args = [f"--setopt=throttle={p.network_mib * 1024 * 1024}"]
     if p.downloads > 1:
         args.append(f"--setopt=max_parallel_downloads={min(p.downloads, 20)}")
     if p.downloads >= 10:
@@ -337,6 +346,21 @@ def make_apps(words: list, multi: bool) -> list:
     return [App(name, [name], uniq(["-".join(words)]))]
 
 
+class TransferBudget:
+    """One shared schedule per request, including concurrent packages and extraction."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.next_slot = {}
+
+    def pace(self, stream, size, mib):
+        with self.lock:
+            now = time.monotonic()
+            due = max(now, self.next_slot.get(stream, now))
+            self.next_slot[stream] = due + size / (mib * 1024 * 1024)
+        if due > now:
+            time.sleep(due - now)
+
+
 @dataclass
 class Request:
     preset: Preset
@@ -349,6 +373,7 @@ class Request:
     notes: list = field(default_factory=list)
     opts: dict = field(default_factory=dict)
     raw: list = field(default_factory=list)
+    budget: TransferBudget = field(default_factory=TransferBudget, repr=False, compare=False)
 
     @property
     def apps(self) -> list:
@@ -446,6 +471,8 @@ def parse(argv: list) -> Request:
             found = None
             v, note = match_verb(w, fuzzy)
             if v and not (preset is None and match_preset(w, False)[0]):
+                if norm(w) == "downloadfile":
+                    opts["file_only"] = True
                 verb, found = v, note or ""
                 break
             m, note = match_mode(w, fuzzy)
@@ -534,7 +561,7 @@ def build_argv(m: Manager, base: list, preset: Preset, tuned: bool, extra: list 
     if exe_path:
         argv[0] = exe_path
     if m.root and not is_admin() and not IS_WIN:
-        prefix = ["sudo"]
+        prefix = ["pkexec"] if desktop_prompt and OS_NAME == "linux" and shutil.which("pkexec") else ["sudo"]
         if preset.priority == "high":
             prefix += ["nice", "-n", "-10"]
         if env:
@@ -599,6 +626,7 @@ def run(tag: str, argv: list, env: dict, preset: Preset, dry: bool, check: bool 
         if quiet and not _ERRORISH.search(line):
             continue
         say(f"{c(f'[{tag}]', '36')} {line}")
+    p.stdout.close()
     rc = p.wait()
     if ambiguous:
         return AMBIGUOUS
@@ -623,6 +651,8 @@ def ensure_privileges(mgrs: list, dry: bool) -> list:
             elif m.name not in _skipped_admin:
                 _skipped_admin.append(m.name)  # only mentioned later if it matters
         return usable
+    if desktop_prompt and OS_NAME == "linux" and shutil.which("pkexec"):
+        return list(mgrs)
     if needs and not dry and not _sudo_ok:
         say(c("Some package managers need sudo. Asking once:", "33"))
         _sudo_ok = subprocess.call(["sudo", "-v"]) == 0
@@ -637,7 +667,11 @@ def pool_size(preset: Preset, n: int) -> int:
 
 
 def confirm(req: Request, what: str) -> bool:
-    if req.dry_run or req.yes or not req.preset.confirm or not sys.stdin.isatty():
+    if req.dry_run or req.yes or not req.preset.confirm:
+        return True
+    if desktop_prompt:
+        return desktop_prompt(what + " Go ahead?")
+    if not sys.stdin.isatty():
         return True
     try:
         ans = input(f"{what} Go ahead? [Y/n] ").strip().lower()
@@ -808,11 +842,31 @@ def github_asset(repo):
     return None
 
 
-def extract_release(path, dest):
+def transfer(src, dst, req, *, network=False, total=0, tag=None):
+    written = 0
+    last = time.monotonic()
+    block = 64 * 1024
+    while True:
+        if network:
+            req.budget.pace("network", block, req.preset.network_mib)
+        chunk = src.read(block)
+        if not chunk:
+            break
+        req.budget.pace("disk", len(chunk), req.preset.disk_mib)
+        dst.write(chunk)
+        written += len(chunk)
+        if tag and time.monotonic() - last >= 2:
+            last = time.monotonic()
+            progress = f"{written / total:.0%} of {human(total)}" if total else human(written)
+            say(f"[{tag}] {progress}")
+    if total and written != total:
+        raise OSError("Incomplete download")
+    return written
+
+
+def extract_release(path, dest, req):
     import stat
-    import tarfile
-    import zipfile
-    from pathlib import Path, PurePosixPath
+    from pathlib import PurePosixPath
     root = Path(dest).resolve()
     def safe(name):
         rel = PurePosixPath(name)
@@ -832,7 +886,7 @@ def extract_release(path, dest):
                 else:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with archive.open(info) as src, target.open("wb") as out:
-                        shutil.copyfileobj(src, out)
+                        transfer(src, out, req)
                     if mode and not IS_WIN:
                         target.chmod(mode & 0o777)
             for target, link in symlinks:
@@ -846,7 +900,14 @@ def extract_release(path, dest):
                 safe(member.name)
                 if not (member.isfile() or member.isdir()):
                     raise ValueError(f"Unsupported archive entry: {member.name}")
-            archive.extractall(root)
+                target = safe(member.name)
+                if member.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(member) as src, target.open("wb") as out:
+                    transfer(src, out, req)
+                target.chmod(member.mode & 0o777)
 
 
 def archive_entry(root, repo):
@@ -898,7 +959,6 @@ def open_release(path):
 
 def install_github(repo, req):
     import hashlib
-    import tempfile
     t = time.time()
     label = f"{repo} (GitHub)"
     try:
@@ -921,7 +981,7 @@ def install_github(repo, req):
         request = urllib.request.Request(url, headers={"User-Agent": f"Odus/{VERSION}"})
         try:
             with urllib.request.urlopen(request, timeout=60, context=ssl_context()) as response, open(path, "wb") as out:
-                shutil.copyfileobj(response, out)
+                transfer(response, out, req, network=True, total=asset.get("size"), tag=repo)
             if asset.get("size") is not None and os.path.getsize(path) != asset["size"]:
                 raise ValueError("Incomplete download")
             digest = asset.get("digest") or ""
@@ -938,19 +998,85 @@ def install_github(repo, req):
         if name.lower().endswith((".zip", ".tar.gz", ".tgz")):
             extracted = os.path.join(dest, "app")
             os.makedirs(extracted)
-            extract_release(path, extracted)
+            extract_release(path, extracted, req)
             path = archive_entry(extracted, repo)
             if not path:
                 raise ValueError(f"No executable found inside {name}; extracted to {extracted}")
         open_release(path)
         say(f"Opened {path}")
         return label, OK, time.time() - t
-    except (OSError, ValueError, subprocess.SubprocessError, EOFError) as e:
+    except (OSError, ValueError, subprocess.SubprocessError, EOFError, zipfile.BadZipFile,
+            tarfile.TarError, http.client.HTTPException) as e:
         say(c(f"{repo}: {e}", "31"))
         return label, FAILED, time.time() - t
 
 
+OTK_WARNING = ("Odus ToolKit is for ethical use only. Use it only on systems you own or have "
+               "permission to administer. You are responsible for your actions. Install OTK?")
+OTK_SCRIPT = """#!/bin/sh
+set -eu
+case "${1:-help}" in
+  interfaces) ip -brief address ;;
+  routes) ip route show ;;
+  counters) cat /proc/net/dev ;;
+  dns) cat /etc/resolv.conf ;;
+  sockets) ss -s ;;
+  links) ip -s link ;;
+  health) ip -brief link && ip route show default && ss -s ;;
+  help) echo 'Odus ToolKit • local diagnostics'
+        echo 'odus otk <health | interfaces | routes | counters | dns | sockets | links>' ;;
+  *) echo 'Unknown diagnostic. Run odus otk help.' >&2; exit 2 ;;
+esac
+"""
+
+
+def otk_path():
+    return Path(CONFIG_DIR) / "otk" / "otk.sh"
+
+
+def install_otk(req):
+    if OS_NAME != "linux":
+        say("Odus ToolKit is available on Linux.")
+        return FAILED
+    if req.dry_run:
+        say(OTK_WARNING)
+        say(f"Would install local network diagnostics to {otk_path()}")
+        return OK
+    if not explicit_consent(OTK_WARNING):
+        return CANCELLED
+    path = otk_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+            script = Path(staging) / "otk.sh"
+            data = OTK_SCRIPT.encode()
+            req.budget.pace("disk", len(data), req.preset.disk_mib)
+            script.write_bytes(data)
+            script.replace(path)
+    except OSError as error:
+        say(str(error))
+        return FAILED
+    say("Odus ToolKit installed. Run odus otk help.")
+    if not all(shutil.which(cmd) for cmd in ("ip", "ss")):
+        say("Install your distribution's iproute2 tools for link, route and socket reports.")
+    return OK
+
+
+def do_otk(req):
+    if OS_NAME != "linux" or not otk_path().is_file():
+        say("Run odus install otk on Linux first.")
+        return FAILED
+    return run("OTK", ["/bin/sh", str(otk_path()), *req.args], {}, req.preset, req.dry_run)
+
+
 def do_install(req: Request) -> int:
+    remaining = [word for word in req.args if norm(word) != "otk"]
+    if len(remaining) != len(req.args) and (req.multi or not remaining):
+        rc = install_otk(req)
+        if rc != OK or not remaining:
+            return rc
+        from dataclasses import replace
+        req = replace(req, args=remaining)
     if not req.apps or req.only:
         return install_managed(req)
     catalog = github_catalog()
@@ -1041,7 +1167,7 @@ def do_managers(req: Request) -> int:
     for p in PRESETS.values():
         mg = "all" if p.managers_at_once == 0 else p.managers_at_once
         say(f"  {p.name:<9} managers at once: {mg:<4} downloads: {p.downloads:<3} "
-            f"priority: {p.priority:<7} asks first: {'yes' if p.confirm else 'no'}")
+            f"network {p.network_mib} MiB/s   disk {p.disk_mib} MiB/s   priority: {p.priority:<7} asks first: {'yes' if p.confirm else 'no'}")
     return OK
 
 
@@ -1096,10 +1222,28 @@ def save_config(cfg: dict):
         say(c(f"Couldn't save Odus settings: {e}", "33"))
 
 
+desktop_prompt = None  # Commands can supply its own modal dialog.
+
+
+def explicit_consent(question):
+    """Require a deliberate yes even for --yes and ufa. Fail closed without an input UI."""
+    if desktop_prompt:
+        return desktop_prompt(question)
+    if not sys.stdin.isatty():
+        say(question + " Interactive approval required.")
+        return False
+    try:
+        return input(question + " [y/N] ").strip().lower() in ("yes", "y")
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
 def ask_yes(question: str, req: Request | None = None) -> bool:
     """Yes/no question. --yes and the ufa preset (never asks) count as yes."""
     if req and (req.yes or not req.preset.confirm):
         return True
+    if desktop_prompt:
+        return desktop_prompt(question)
     if not sys.stdin.isatty():
         return False
     try:
@@ -1619,7 +1763,10 @@ def ensure_tool(key: str, req: Request, declined: str = "odus") -> bool:
     if req.dry_run:
         say(c(f"(dry run) {t['label']} isn't installed - Odus would offer to install it first.", "33"))
         return True
-    if not ask_yes(f"{t['label']} isn't installed and Odus needs it for this. Install it now?", req):
+    question = f"{t['label']} is required for this download. Install it now?" if key == "yt-dlp" else (
+        f"{t['label']} isn't installed and Odus needs it for this. Install it now?")
+    approved = explicit_consent(question) if key == "yt-dlp" else ask_yes(question, req)
+    if not approved:
         rerun = "odus " + " ".join(quote_arg(a) for a in req.raw)
         if declined == "odus":
             say(c(f"\nInstall {t['label']} first, then run this again:", "33"))
@@ -2181,24 +2328,28 @@ def http_download(url: str, dest: str, req: Request) -> tuple:
         m = re.search(r"filename\*?=(?:UTF-8'')?\"?([^\";]+)", cd, re.I)
         name = urllib.parse.unquote(m.group(1) if m else os.path.basename(urllib.parse.urlparse(r.geturl()).path))
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .") or "download"
-        path = os.path.join(dest, name)
-        stem, ext = os.path.splitext(path)
-        n = 1
-        while os.path.exists(path):
-            path, n = f"{stem} ({n}){ext}", n + 1
-        total = int(r.headers.get("Content-Length") or 0)
-        done, last = 0, time.time()
+        stem, ext = os.path.splitext(name)
         try:
-            with open(path + ".part", "wb") as f:
-                while chunk := r.read(1 << 20):
-                    f.write(chunk)
-                    done += len(chunk)
-                    if time.time() - last > 2:
-                        last = time.time()
-                        pct = f"{done / total * 100:.0f}% of {human(total)}" if total else human(done)
-                        say(f"{c(f'[{tag}]', '36')} {pct}")
-            os.replace(path + ".part", path)
-        except OSError as e:
+            total = int(r.headers.get("Content-Length") or 0)
+            with tempfile.TemporaryDirectory(dir=dest) as staging:
+                part = Path(staging) / "download.part"
+                with part.open("wb") as out:
+                    done = transfer(r, out, req, network=True, total=total, tag=tag)
+                for number in range(10000):
+                    path = Path(dest) / (name if not number else f"{stem} ({number}){ext}")
+                    try:
+                        path.touch(exist_ok=False)
+                    except FileExistsError:
+                        continue
+                    try:
+                        part.replace(path)
+                    except OSError:
+                        path.unlink()
+                        raise
+                    break
+                else:
+                    raise OSError("Too many files with that name")
+        except (OSError, ValueError, http.client.HTTPException) as e:
             say(c(f"[{tag}] {e}", "31"))
             return url, FAILED, time.time() - t
     return f"{os.path.basename(path)} ({human(done)})", OK, time.time() - t
@@ -2209,6 +2360,14 @@ def do_download(req: Request) -> int:
     req.args = [a.strip("\"'“”‘’") for a in req.args]
     links = [w for w in req.args if looks_like_link(w)]
     others = [w for w in req.args if w not in links]
+    if req.opts.get("file_only"):
+        try:
+            urls = [urllib.parse.urlsplit(link) for link in links]
+            if not links or others or any(u.scheme not in ("http", "https") or not u.hostname for u in urls):
+                raise ValueError
+        except ValueError:
+            say('Usage: odus download-file "https://example.org/file"')
+            return FAILED
     if not links:
         if req.args:
             say(c(f"'{' '.join(req.args)}' isn't a link, so Odus will install it as an app.", "2"))
@@ -2219,7 +2378,15 @@ def do_download(req: Request) -> int:
     for w in others:
         say(c(f"Skipping '{w}' - it isn't a link.", "33"))
     dest = os.path.abspath(os.path.expanduser(req.opts.get("to") or "."))
-    jobs = [classify_link(l) for l in links]
+    if req.opts.get("file_only"):
+        jobs = []
+        for link, parsed in zip(links, urls):
+            host = parsed.hostname.lower().rstrip(".")
+            media = any(host == site or host.endswith("." + site)
+                        for site in ("youtube.com", "youtu.be", "youtube-nocookie.com"))
+            jobs.append(("media" if media else "file", link, None))
+    else:
+        jobs = [classify_link(link) for link in links]
     kinds = {k for k, _u, _b in jobs}
     if "git" in kinds and not ensure_tool("git", req, "os"):
         return CANCELLED
@@ -2231,6 +2398,10 @@ def do_download(req: Request) -> int:
         os.makedirs(dest, exist_ok=True)
     p = req.preset
     say(c(f"Saving to {dest}", "2"))
+    workers = min(p.packages_at_once, len(jobs))
+    # Share bandwidth with native file transfers and other simultaneous yt-dlp jobs.
+    media_count = sum(kind == "media" for kind, _, _ in jobs)
+    media_rate = min(p.network_mib, p.disk_mib) * 1024 * 1024 // workers
 
     def one(job):
         kind, url, branch = job
@@ -2247,20 +2418,24 @@ def do_download(req: Request) -> int:
             return f"{name} (git clone)", status, time.time() - t
         if kind == "file":
             return http_download(url, dest, req)
-        frags = {"standard": 1, "fast": 2, "fastplus": 4, "ufa": 16}[p.name]
-        argv = [find_tool("yt-dlp") or "yt-dlp", "--newline", "-N", str(frags), "-P", dest,
+        argv = [find_tool("yt-dlp") or "yt-dlp", "--newline", "--limit-rate", str(media_rate),
+                "--concurrent-fragments", "1", "-P", dest,
                 "-o", "%(title)s [%(id)s].%(ext)s"]
         if req.opts.get("audio"):
             argv += ["-x", "--audio-format", "mp3"]
         lines: list = []
         status = run("yt-dlp", argv + [url], {}, p, req.dry_run, capture=lines)
-        if status != OK and any("Unsupported URL" in l for l in lines):
+        if not req.opts.get("file_only") and status != OK and any("Unsupported URL" in l for l in lines):
             say(c("yt-dlp doesn't know this site - downloading it as a plain file instead.", "2"))
             return http_download(url, dest, req)
         return f"{url} (yt-dlp)", status, time.time() - t
 
-    workers = {"standard": 1, "fast": 1, "fastplus": 3, "ufa": 8}[p.name]
-    with ThreadPoolExecutor(max(1, min(workers, len(jobs)))) as ex:
+    if media_count and "file" in kinds and workers > 1:
+        from dataclasses import replace
+        file_slots = max(1, workers - min(media_count, workers - 1))
+        req = replace(req, preset=replace(p, network_mib=p.network_mib * file_slots / workers,
+                                          disk_mib=p.disk_mib * file_slots / workers))
+    with ThreadPoolExecutor(workers) as ex:
         return summary(req, list(ex.map(one, jobs)))
 
 
@@ -2274,7 +2449,8 @@ Presets (pick one, or leave it out for standard):
   fast       Low CPU priority + a little parallel work. Easiest on your machine.
   fastplus   Several things side by side.
   ufa        Ultra-Fast Actions: everything at once, high priority, graphics-card
-             video encoding when possible, never asks. Hard on weak or hot machines.
+             video encoding when possible. OTK and yt-dlp still require consent.
+  Network / disk caps in MiB/s: standard 2/4, fast 6/12, fastplus 20/40, ufa 80/160.
 
 Apps:
   update                          update every app
@@ -2292,6 +2468,9 @@ Compression:
   decompress-app <app or folder>  undo it
 
 Downloads:
+  download-file <HTTP(S) URL>     direct file or YouTube via yt-dlp (asks before installing)
+  install otk                     Linux local network diagnostics (explicit consent)
+  otk help                        list installed diagnostics
   download <link...>              YouTube & 1000+ sites (yt-dlp), git repos
                                   (git clone), or any file link
     --to <folder>  save somewhere else     --audio  MP3 only     --shallow  latest git commit only
@@ -2315,7 +2494,8 @@ def main(argv=None) -> int:
     if IS_WIN:
         live_refresh_self()  # see tools installed since this terminal opened
         sync_ps1()
-    if not req.dry_run and req.preset.confirm and not req.yes and req.verb not in ("help", "version", "unknown"):
+    if (not desktop_prompt and not req.dry_run and req.preset.confirm and not req.yes
+            and req.verb not in ("help", "version", "unknown")):
         first_run_check(req.verb)
     for n in req.notes:
         say(c(f"understood {n}", "2"))
@@ -2348,12 +2528,15 @@ def _main(req: Request) -> int:
     if req.verb in ("update", "install", "uninstall", "compress", "compress-app", "decompress-app", "download"):
         what = names(req.apps) if req.verb in ("install", "uninstall", "update", "compress-app", "decompress-app") \
             else " ".join(req.args)
+        if req.verb in ("download", "install"):
+            say(f"Odus limits: {req.preset.network_mib} MiB/s download · {req.preset.disk_mib} MiB/s disk")
         say(c(f"Odus - {req.preset.label}{' - multi-package' if req.multi else ''} - {req.verb}"
               f"{' ' + what if what else ''}{' - dry run' if req.dry_run else ''}", "1"))
     t = time.time()
     rc = {
         "update": do_update,
         "install": do_install,
+        "otk": do_otk,
         "uninstall": do_uninstall,
         "search": lambda r: do_query(r, "search"),
         "list": lambda r: do_query(r, "listing"),

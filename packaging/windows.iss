@@ -1,7 +1,7 @@
 [Setup]
 AppId=ArthWarrior3201.Commands
 AppName=Commands
-AppVersion=1.1.0
+AppVersion=1.2.0
 DefaultDirName={localappdata}\Programs\Commands
 DefaultGroupName=Commands
 PrivilegesRequired=lowest
@@ -12,14 +12,14 @@ SolidCompression=yes
 UninstallDisplayName=Commands
 
 [Files]
-Source: "..\dist\commands.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Commands\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Commands"; Filename: "{cmd}"; Parameters: "/k ""{app}\commands.bat"""; WorkingDir: "{userdocs}"
-Name: "{autodesktop}\Commands"; Filename: "{cmd}"; Parameters: "/k ""{app}\commands.bat"""; WorkingDir: "{userdocs}"; Tasks: desktopicon
+Name: "{group}\Commands"; Filename: "{app}\Commands.exe"; WorkingDir: "{userdocs}"
+Name: "{autodesktop}\Commands"; Filename: "{app}\Commands.exe"; WorkingDir: "{userdocs}"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Run]
-Filename: "{cmd}"; Parameters: "/k ""{app}\commands.bat"""; WorkingDir: "{userdocs}"; Description: "Open Commands"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\Commands.exe"; WorkingDir: "{userdocs}"; Description: "Open Commands"; Flags: postinstall nowait skipifsilent

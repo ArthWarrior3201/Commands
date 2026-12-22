@@ -219,6 +219,11 @@ def launcher():
 
 def start_command(extra=""):
     """(program, arguments) that open a Commands window."""
+    if getattr(sys, "frozen", False):
+        target = sys.executable
+        if IS_WIN:
+            target = os.path.join(os.path.dirname(target), "Commands.exe")
+        return target, extra
     lf = single_file()
     if lf and lf.lower().endswith((".bat", ".cmd")):
         comspec = os.environ.get("ComSpec") or r"C:\Windows\System32\cmd.exe"
@@ -293,9 +298,8 @@ def setup_posix():
         apps = os.path.expanduser("~/.local/share/applications")
         os.makedirs(apps, exist_ok=True)
         icon = make_icon(os.path.join(ui.CONFIG_DIR, "commands.ico"))
-        term_ = shutil.which("x-terminal-emulator") or shutil.which("gnome-terminal") or "xterm"
         with open(os.path.join(apps, "commands.desktop"), "w") as f:
-            f.write(f"[Desktop Entry]\nType=Application\nName=Commands\nExec={src}\nTerminal=true\nIcon={icon}\n"
+            f.write(f"[Desktop Entry]\nType=Application\nName=Commands\nExec={src}\nTerminal=false\nIcon={icon}\n"
                     "Categories=System;TerminalEmulator;\n")
         msgs.append("app menu entry")
     return msgs

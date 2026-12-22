@@ -893,17 +893,16 @@ def cmd_bg(ctx):
     os.makedirs(os.path.dirname(log), exist_ok=True)
     f = open(log, "wb")
     env = ctx.sh.api_env()
-    if IS_WIN:
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        argv = [backends.python_exe(), os.path.join(here, "run.py"), "--plain", "-c", line]
-        env["PYTHONPATH"] = here + os.pathsep + env.get("PYTHONPATH", "")
-        proc = subprocess.Popen(argv, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
-                                creationflags=0x00000200 | NO_WINDOW)
+    if getattr(sys, "frozen", False):
+        argv = [sys.executable]
     else:
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        argv = [backends.python_exe(), os.path.join(here, "run.py")]
         env["PYTHONPATH"] = here + os.pathsep + env.get("PYTHONPATH", "")
-        proc = subprocess.Popen([backends.python_exe(), os.path.join(here, "run.py"), "--plain", "-c", line], stdout=f,
-                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, start_new_session=True)
+    options = {"creationflags": 0x00000200 | NO_WINDOW} if IS_WIN else {"start_new_session": True}
+    with f:
+        proc = subprocess.Popen(argv + ["--plain", "-c", line], stdout=f, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, env=env, **options)
     ctx.sh.jobs.append(Job(n, line, proc, log))
     ui.say(ui.dim(f"[{n}] ") + ui.b(f"started") + ui.dim(f" pid {proc.pid} · log: jobs log {n}"))
     return 0

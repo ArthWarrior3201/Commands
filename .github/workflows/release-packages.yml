@@ -1,10 +1,9 @@
-name: Build Windows and Linux release packages
+name: Stage Commands 1.2 desktop installers
 on:
   workflow_dispatch:
-  push:
-    tags: ['v1.1.0']
+concurrency: commands-christmas-build
 permissions:
-  contents: write
+  contents: read
 jobs:
   windows:
     runs-on: windows-latest
@@ -13,60 +12,76 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python build.py windows
-      - name: Build Windows installer
+      - run: python -m pip install pyinstaller==6.22.3 pillow
+      - run: python -m PyInstaller --noconfirm packaging/desktop.spec
+      - name: Verify bundled engine and build Windows installer
         shell: pwsh
         run: |
+          python packaging/check_engine.py dist/Commands/CommandsEngine.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           choco install innosetup -y --no-progress
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\windows.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: |
-            dist/commands.bat
-            dist/Commands-Setup.exe
+          path: dist/Commands-Setup.exe
           if-no-files-found: error
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python build.py linux source
-      - name: Build Debian and RPM packages
+      - run: python -m pip install pyinstaller==6.22.3
+      - run: python -m unittest discover -s tests
+      - run: python build.py source
+      - run: python -m PyInstaller --noconfirm packaging/desktop.spec
+      - name: Verify bundled engine and package desktop files
         run: |
+          python packaging/check_engine.py dist/Commands/Commands
           sudo apt-get update
-          sudo apt-get install -y rpm ruby ruby-dev build-essential
+          sudo apt-get install -y rpm ruby ruby-dev build-essential xvfb xauth
+          xvfb-run -a python packaging/check_ui.py dist/Commands/Commands
           sudo gem install --no-document fpm
-          chmod +x dist/commands-linux.sh
-          fpm -s dir -t deb -n commands -v 1.1.0 -a all -p dist/commands_1.1.0_all.deb dist/commands-linux.sh=/usr/bin/commands
-          fpm -s dir -t rpm -n commands -v 1.1.0 -a noarch -p dist/commands-1.1.0.noarch.rpm --rpm-os linux dist/commands-linux.sh=/usr/bin/commands
+          mkdir -p pkg/opt/commands pkg/usr/bin pkg/usr/share/applications pkg/usr/share/pixmaps
+          cp -a dist/Commands/. pkg/opt/commands/
+          ln -s /opt/commands/Commands pkg/usr/bin/commands
+          cp packaging/commands.desktop pkg/usr/share/applications/
+          cp commands-logo.png pkg/usr/share/pixmaps/commands.png
+          fpm -s dir -t deb -n commands -v 1.2.0 -a amd64 -p dist/commands_1.2.0_amd64.deb -C pkg .
+          fpm -s dir -t rpm -n commands -v 1.2.0 -a x86_64 -p dist/commands-1.2.0.x86_64.rpm --rpm-os linux -C pkg .
           dpkg-deb --info dist/*.deb
           rpm -qip dist/*.rpm
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
-            dist/commands-linux.sh
             dist/*.deb
             dist/*.rpm
             dist/commands-python.zip
           if-no-files-found: error
-  release:
+  stage:
     needs: [windows, linux]
-    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
           path: dist
-      - name: Upload to GitHub release
+      - name: Prepare draft for the verified desktop builds
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --title "Commands 1.1.0" --notes "Commands 1.1.0"
-          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          set -euo pipefail
+          if gh release view v1.2.0 > /dev/null 2>&1; then
+            test "$(gh release view v1.2.0 --json isDraft -q .isDraft)" = true
+            gh release edit v1.2.0 --target "$GITHUB_SHA" --notes 'CHRISTMAS UPDATE!!!!!'
+          else
+            gh release create v1.2.0 --draft --target "$GITHUB_SHA" --title 'Commands 1.2' --notes 'CHRISTMAS UPDATE!!!!!'
+          fi
+          gh release upload v1.2.0 dist/* --clobber

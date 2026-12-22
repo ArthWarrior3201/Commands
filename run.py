@@ -1,9 +1,17 @@
-"""Starts Commands from this folder (used by shortcuts and the Windows Terminal profile)."""
-import os
+"""Launch the desktop app, the background shell, or the existing CLI."""
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from commands.__main__ import main  # noqa: E402
+def launch():
+    if sys.argv[1:2] == ["--engine"]:
+        from commands.desktop_engine import main
+        return main()
+    if len(sys.argv) == 1 or sys.argv[1:] == ["--desktop"]:
+        from commands.desktop import main
+        return main()
+    from commands.__main__ import main
+    return main(sys.argv[2:] if sys.argv[1] == "--cli" else sys.argv[1:])
 
-sys.exit(main())
+
+if __name__ == "__main__":
+    sys.exit(launch())

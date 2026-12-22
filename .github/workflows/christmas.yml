@@ -1,0 +1,43 @@
+name: Publish Christmas update
+on:
+  schedule:
+    # Start early to absorb GitHub queue delays. Later runs recover missed starts.
+    - cron: '17 12 24 12 *'
+    - cron: '25,45 13 24 12 *'
+    - cron: '15 14,16,20 24 12 *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: christmas-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - name: Verify all installers and publish at 19:15 IST
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v1.2.0
+        run: |
+          set -euo pipefail
+          # Manual runs are preflight checks. The clock gate applies to all scheduled runs.
+          if [[ "$GITHUB_EVENT_NAME" == schedule && $(date -u +%F) != 2026-12-24 ]]; then exit 0; fi
+          target=$(date -u -d '2026-12-24 13:45:00 UTC' +%s)
+          check_release() {
+            metadata=$(gh release view "$TAG" --json assets,isDraft,body)
+            if [[ $(jq -r '.isDraft' <<< "$metadata") == false ]]; then exit 0; fi
+            jq -e '.body == "CHRISTMAS UPDATE!!!!!"' <<< "$metadata"
+            for asset in commands-python.zip Commands-Setup.exe Commands.dmg Commands-macOS.app.zip commands_1.2.0_amd64.deb commands-1.2.0.x86_64.rpm; do
+              jq -e --arg file "$asset" 'any(.assets[]; .name == $file and .state == "uploaded" and .size > 0)' <<< "$metadata"
+            done
+          }
+          check_release
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]]; then exit 0; fi
+          remaining=$((target - $(date -u +%s)))
+          if (( remaining > 10 )); then sleep "$((remaining - 10))"; fi
+          check_release
+          while (( $(date -u +%s) < target )); do sleep 0.2; done
+          gh release edit "$TAG" --draft=false --latest

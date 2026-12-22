@@ -1,14 +1,5 @@
-Do I need Python?
+The Commands desktop installers for Windows, macOS and Linux include the runtime.
+Get them from https://github.com/ArthWarrior3201/Commands/releases/latest
 
-Using Commands: no.
-  The Windows, macOS and Linux downloads have Python packed inside them:
-    commands.bat             Windows
-    commands-macos.command   macOS
-    commands-linux.sh        Linux
-  Get them from https://github.com/ArthWarrior3201/Commands/releases/latest
-
-Running the source code (this folder, or commands-python.zip): yes.
-  It needs Python 3.9 or newer. If you're working on the source you most
-  likely have it already. If not, download and install it from
-  https://www.python.org/downloads/
-  then run:  python run.py
+Source builds require Python 3.10 or newer with Tk. Run python run.py to start
+the desktop or python run.py --cli to start the interactive shell.

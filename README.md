@@ -1,52 +1,49 @@
-# Commands
+# Commands 1.2
 
-Commands 1.1 is a cross-platform terminal workspace with a redesigned interface, live context, command completion, and Odus 1.1 integrated.
-
-```
-COMMANDS  [1.1.0]
-Terminal workspace  [ODUS 1.1]
-
-[READY]  ~/Projects  git main
-  ❯ fastplus install BitFire
-```
-
-Works on Windows, macOS and Linux. The downloads need nothing else installed.
+Commands opens in its own desktop window. The installers include the runtime and
+Odus 1.2. You can launch Commands from the Start menu, Applications or a Linux
+desktop launcher without opening a terminal or installing Python.
 
 ## Download
 
-Get it from the [releases page](https://github.com/ArthWarrior3201/Commands/releases/latest).
-The Windows, macOS and Linux downloads are **standalone**: Python is packed
-inside, so there's nothing else to install.
+Choose a package from [GitHub Releases](https://github.com/ArthWarrior3201/Commands/releases/latest).
 
-- **Windows:** `Commands-Setup.exe`, or `commands.bat` - double-click it or run it in Command Prompt.
-- **macOS:** `Commands.dmg` (drag Commands.app to Applications), or `commands-macos.command` - in Terminal run
-  `chmod +x commands-macos.command` once, then double-click it (or run
-  `sh commands-macos.command`). Works on Intel and Apple Silicon Macs. It isn't
-  signed by Apple, so the first time right-click it and choose Open.
-  On **macOS Tahoe 26 Developer Beta or newer** right-click → Open no longer
-  gets past the warning; run this instead, then double-click it:
-  `xattr -d com.apple.quarantine ~/Downloads/commands-macos.command`
-- **Linux:** the `.deb` or `.rpm` for your distribution, or `commands-linux.sh` - `sh commands-linux.sh` (or `chmod +x` it and
-  run `./commands-linux.sh`). x86_64 and ARM64.
-- **Python:** `commands-python.zip` - the source files for any system that has
-  **Python 3.9 or newer**. Unzip it and run `python run.py`.
+- Windows x64 — run `Commands-Setup.exe`.
+- macOS Apple Silicon or Intel — open `Commands.dmg` and drag Commands to Applications,
+  or unzip the app archive. This build uses an ad hoc signature.
+- Linux x86-64 — install the Debian or RPM package for your distribution.
 
-The first start unpacks Commands once (about 11 MB on Windows, 60-100 MB on
-macOS/Linux) into `%LOCALAPPDATA%\Commands\runtime` or
-`~/.local/share/commands/runtime`; after that it opens straight away.
+## Desktop
 
-This repository is the raw source code. To run it straight from here:
-`python run.py`.
+Use the quick actions to start a command, select the folder to change directories,
+and run with Enter. Tab completes names. Up and Down browse command history.
+Stop ends the active shell session and starts a fresh one. Tools that require
+an interactive terminal may still need the CLI.
 
-Running from source needs **Python 3.9 or newer**. If you're working on the
-source you most likely have it already; if not, get it from
-[python.org](https://www.python.org/downloads/) and install it first.
+Choose Rainbow, Hacker with cascading letters and numbers, or Christmas with snow
+and a pixel Santa. Christmas starts as the seasonal default. On December 31, 2026
+at 6:57 PM by the device clock, Christmas disappears from the selector and active
+Christmas windows return to Rainbow. The app checks at startup and while running.
+An explicitly chosen Hacker theme stays selected.
 
-Then type `setup` once to add Commands to PATH, the Start menu, Windows
-Terminal (with its own color scheme and icon) and Explorer's right-click menu.
-You choose which. `setup --remove` undoes it.
+```
+odus fast install BitFire
+odus fastplus download-file "https://example.org/file"
+odus ufa download-file "https://youtu.be/VIDEO_ID"
+odus managers
+```
 
-## What it looks like
+On Linux, use `odus install otk` to install local network diagnostics and
+`odus otk help` to see reports. Approve the ethical-use notice in the window.
+Installing a missing yt-dlp also requires confirmation, including in UFA mode.
+
+## CLI and source
+
+Use Python 3.10+ with Tk for source development. Run `python run.py` for the desktop,
+`python run.py --cli` for the interactive shell, or `python run.py -c "help"`
+for a single command.
+
+## Interactive shell features
 
 - **Live colors while you type**: built-ins, programs, Odus words, PowerShell
   cmdlets and unknown commands each get their own color, so a typo is red
@@ -76,9 +73,9 @@ Force one with a prefix: `ps: …`, `cmd: …`, `sh: …`, `odus: …`. A word C
 doesn't know but Odus understands (`fast update all my apps`) goes to Odus.
 Pipes work between all of them: `dir /b | grep -i log | count`.
 
-Odus 1.1 is included. `odus get` downloads the latest compatible edition from GitHub. `install BitFire`, `fast install BrowseNOW`, and `ufa install ProWhiteboard` discover compatible release assets from public ArthWarrior3201 repositories.
+Odus 1.2 is included. `odus get` downloads the latest compatible edition from GitHub. `install BitFire`, `fast install BrowseNOW`, and `ufa install ProWhiteboard` discover compatible release assets from public ArthWarrior3201 repositories.
 
-**First start:** if Odus isn't on your PATH yet, Commands asks once whether to
+**First CLI start:** if Odus isn't on your PATH yet, Commands asks once whether to
 add it. Yes: its folder goes straight into the registry (never `setx`), with a
 backup first, so `odus` works in Commands, CMD and everywhere. No: the answer
 is remembered, Commands won't run Odus, and you use Odus by running its file
@@ -151,17 +148,14 @@ commands api <method> k=v      call the API
 Settings, history, backups and apps live in `%APPDATA%\Commands`
 (`~/.config/commands` on macOS/Linux).
 
-## Making a release
+## Packaging
 
-1. Set `VERSION` in `commands/__init__.py`.
-2. Run `python build.py`. It writes the four downloads into `dist/`:
-   `commands.bat`, `commands-macos.command`, `commands-linux.sh` (each with
-   Python packed inside) and `commands-python.zip` (the source files).
-   The packed Pythons come from python.org (Windows) and
-   [python-build-standalone](https://github.com/astral-sh/python-build-standalone)
-   (macOS, Linux); they're downloaded once into `build-cache/` and checked.
-3. On GitHub, create a release tagged `v<VERSION>` (for example `v1.0.0`) and
-   upload all four files.
+Build the desktop with Python 3.13, PyInstaller 6.22.3 and Pillow.
+Use `python packaging/macos.py` with universal2 Python on macOS. The staging
+workflow builds the Windows and Linux packages and source ZIP. Upload the local
+DMG and app ZIP to the same draft. The Christmas workflow checks all six assets
+and gates automatic publication on December 24, 2026 at 19:15 IST. Manual runs
+only validate the draft.
 
 ## Tests
 

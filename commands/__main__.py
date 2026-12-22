@@ -19,19 +19,23 @@ def write_launcher() -> str:
     from .backends import python_exe
     folder = os.path.join(ui.CONFIG_DIR, "launcher")
     single = os.environ.get("COMMANDS_LAUNCHER")
-    if single and os.path.isfile(single):
+    if getattr(sys, "frozen", False):
+        target = sys.executable
+    elif single and os.path.isfile(single):
         target = single
     else:
         target = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "run.py")
     if os.name == "nt":
         path = os.path.join(folder, "commands.cmd")
-        if target.lower().endswith((".bat", ".cmd")):
+        if target.lower().endswith(".exe"):
+            body = f'@echo off\r\n"{target}" %*\r\nexit /b %errorlevel%\r\n'
+        elif target.lower().endswith((".bat", ".cmd")):
             body = f'@echo off\r\ncall "{target}" %*\r\nexit /b %errorlevel%\r\n'
         else:
             body = f'@echo off\r\n"{python_exe()}" "{target}" %*\r\nexit /b %errorlevel%\r\n'
     else:
         path = os.path.join(folder, "commands")
-        if (single and target == single) or target.endswith((".sh", ".command")):  # a standalone download runs by itself
+        if getattr(sys, "frozen", False) or (single and target == single) or target.endswith((".sh", ".command")):  # a standalone download runs by itself
             body = f'#!/bin/sh\nexec "{target}" "$@"\n'
         else:
             body = f'#!/bin/sh\nexec "{python_exe()}" "{target}" "$@"\n'

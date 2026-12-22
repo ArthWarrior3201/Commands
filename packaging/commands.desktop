@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Commands
+Comment=Run commands and manage downloads with Odus
+Exec=/opt/commands/Commands
+Icon=commands
+Terminal=false
+Categories=System;Utility;

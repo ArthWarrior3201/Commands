@@ -233,9 +233,10 @@ def sh_line(line: str, stdin_text=None, capture=False):
 
 # --------------------------------------------------------------- Odus
 ODUS_ALWAYS = {"install", "uninstall", "update", "upgrade", "search", "compress", "compress-app",
-               "decompress-app", "uncompress-app", "download", "dl", "clone", "yt", "youtube", "managers",
+               "decompress-app", "uncompress-app", "download", "download-file", "otk", "dl", "clone", "yt", "youtube", "managers",
                "purge", "nuke", "yeet", "shrink", "shrink-app", "ytdl", "upgrade-all", "update-all",
                "multi-package", "multipackage", "fast", "fastplus", "fast+", "ufa", "turbo", "ultrafast"}
+desktop_prompt = None
 _odus_path = False
 _odus_mod = None
 
@@ -250,11 +251,11 @@ def odus_candidates():
     try:
         with open(updated, encoding="utf-8") as f:
             version = re.search(r'^VERSION = "(\d+)\.(\d+)', f.read(), re.M)
-        if version and tuple(map(int, version.groups())) >= (1, 1):
+        if version and tuple(map(int, version.groups())) >= (1, 2):
             yield updated
     except OSError:
         pass
-    yield bundled_odus  # Odus 1.1 shipped inside Commands
+    yield bundled_odus  # Odus 1.2 shipped inside Commands
     yield updated
     yield os.path.join(HOME, "Odus", "odus.py")
     yield os.path.join(HOME, "Odus", "dist", "odus.py")
@@ -360,6 +361,18 @@ def run_odus(argv: list, stdin_text=None, capture=False):
         ui.say(ui.err("Odus isn't on this computer.") + " Run " + ui.b("odus get") +
                " to download it (or set COMMANDS_ODUS to where odus.py is).")
         return 9009, None
+    if desktop_prompt or getattr(sys, "frozen", False):
+        import contextlib
+        import io
+        from .odus import odus
+        module = odus_module() or odus
+        module.desktop_prompt = desktop_prompt
+        if capture:
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                code = module.main(argv)
+            return code, buffer.getvalue()
+        return module.main(argv), None
     refresh = os.path.join(_TMP, f"commands-odus-{os.getpid()}.ps1")
     env = dict(os.environ)
     env["ODUS_REFRESH_FILE"] = refresh
@@ -395,8 +408,8 @@ def download_odus() -> str | None:
         data = r.read()
     if b"Odus" not in data[:20000]:
         raise OSError("the download doesn't look like Odus")
-    if not re.search(rb'^VERSION = "(?:[2-9]\d*|1\.(?:[1-9]\d*))(?:\.\d+)?"', data, re.M):
-        raise OSError("Odus 1.1 or newer is required")
+    if not re.search(rb'^VERSION = "(?:[2-9]\d*|1\.(?:[2-9]|[1-9]\d+))(?:\.\d+)?"', data, re.M):
+        raise OSError("Odus 1.2 or newer is required")
     fd, tmp = tempfile.mkstemp(dir=dest_dir, suffix=".py")
     try:
         with os.fdopen(fd, "wb") as f:
