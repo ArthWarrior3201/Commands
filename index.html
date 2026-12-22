@@ -21,16 +21,21 @@
     <div class="options" id="options"></div>
     <details style="margin: 16px 0; text-align: left; line-height: 1.5">
       <summary style="cursor: pointer; font-weight: 600">Trouble opening Commands on macOS?</summary>
-      <p style="margin: 10px 0">Open the DMG and drag <strong>Commands.app</strong> into your Downloads folder.
-        Try opening it there first.</p>
-      <p>If macOS blocks the app, verify that you downloaded it from the official GitHub release.
-        The optional Terminal command below removes all extended attributes, including the quarantine flag,
-        from this app and its contents. Only use it if you trust the download.</p>
+      <p style="margin: 10px 0">Copy <strong>Commands.app</strong> out of the DMG and try opening it.
+        If macOS blocks it, verify the download came from the official GitHub release.</p>
+      <p>Only use these optional Terminal commands if you trust the app. They remove all extended
+        attributes, including the quarantine flag, from the app and its contents.
+        Run only the command for the folder containing <strong>Commands.app</strong>.</p>
+      <p style="margin-top: 12px"><strong>Downloads</strong></p>
       <div style="display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 10px; background: #0004; border-radius: 10px">
         <code id="mac-app-command" style="flex: 1; overflow-wrap: anywhere">xattr -cr ~/Downloads/Commands.app</code>
-        <button type="button" class="link-btn" style="margin: 0" id="copy-mac-app">Copy</button>
+        <button type="button" class="link-btn" style="margin: 0" data-mac-copy="mac-app-command">Copy</button>
       </div>
-      <p>Then move <strong>Commands.app</strong> to Applications and open it.</p>
+      <p><strong>Applications</strong></p>
+      <div style="display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 10px; background: #0004; border-radius: 10px">
+        <code id="mac-installed-command" style="flex: 1; overflow-wrap: anywhere">xattr -cr /Applications/Commands.app</code>
+        <button type="button" class="link-btn" style="margin: 0" data-mac-copy="mac-installed-command">Copy</button>
+      </div>
     </details>
     <div class="info">
       <div class="row"><span class="label">Latest release</span><span class="value" id="latest"></span></div>
@@ -48,16 +53,16 @@
   <footer>The Python download needs Python 3.9 or newer &middot; <a href="https://github.com/ArthWarrior3201/Commands">Source code on GitHub</a></footer>
 
 <script>
-  document.getElementById("copy-mac-app").addEventListener("click", async event => {
+  document.querySelectorAll("[data-mac-copy]").forEach(button => button.addEventListener("click", async event => {
     const copy = event.currentTarget;
     try {
-      await navigator.clipboard.writeText(document.getElementById("mac-app-command").textContent);
+      await navigator.clipboard.writeText(document.getElementById(copy.dataset.macCopy).textContent);
       copy.textContent = "Copied";
     } catch {
       copy.textContent = "Select & copy";
     }
     setTimeout(() => { copy.textContent = "Copy"; }, 1500);
-  });
+  }));
 
   const REPO = "ArthWarrior3201/Commands";
   const PAGES_VERSION = "3";
