@@ -13,6 +13,15 @@ Choose a package from [GitHub Releases](https://github.com/ArthWarrior3201/Comma
   or unzip the app archive. This build uses an ad hoc signature.
 - Linux x86-64 — install the Debian or RPM package for your distribution.
 
+## SSH and local sessions
+
+Choose **SSH connection** or enter `ssh user@host -p 22` in the desktop. Each
+connection has an independent window. Keep the remote shell open and run local
+commands in the main window, or open another connection. Use an SSH key or
+password. Verify a new host fingerprint before accepting it. This is a line-based
+shell for commands, with an Interrupt button. Full-screen terminal applications
+require a terminal emulator.
+
 ## Desktop
 
 Use the quick actions to start a command, select the folder to change directories,
@@ -39,7 +48,7 @@ Installing a missing yt-dlp also requires confirmation, including in UFA mode.
 
 ## CLI and source
 
-Use Python 3.10+ with Tk for source development. Run `python run.py` for the desktop,
+Use Python 3.10+ with Tk and Paramiko 4 for source development. Run `python run.py` for the desktop,
 `python run.py --cli` for the interactive shell, or `python run.py -c "help"`
 for a single command.
 

@@ -1,6 +1,8 @@
 """Persistent shell behind the desktop window. All command output travels over pipes."""
 import json
 import os
+import threading
+import queue
 import sys
 
 from . import api, backends, ui
@@ -18,17 +20,33 @@ def main():
     def event(kind, **fields):
         print("\n" + marker + json.dumps(dict(kind=kind, **fields)), file=sys.__stdout__, flush=True)
 
+    requests = queue.Queue()
+    answers = queue.Queue()
+    prompt_lock = threading.Lock()
+
+    def receive():
+        for line in sys.stdin:
+            if line.strip() in ("approve", "decline"):
+                answers.put(line.strip())
+            else:
+                requests.put(json.loads(line))
+        answers.put("decline")
+        requests.put(None)
+
     def consent(question):
-        event("consent", question=question)
-        return sys.stdin.readline().strip() == "approve"
+        with prompt_lock:
+            event("consent", question=question)
+            return answers.get() == "approve"
+
+    reader = threading.Thread(target=receive, daemon=True)
+    reader.start()
 
     os.environ["NO_COLOR"] = "1"
     backends.desktop_prompt = consent
     shell = Shell(interactive=True)
     shell.api = api.start_server(shell)
     event("ready", cwd=os.getcwd(), history=shell.history[-500:])
-    for raw in sys.stdin:
-        request = json.loads(raw)
+    while (request := requests.get()) is not None:
         line = request["line"]
         if request.get("complete"):
             start, options = shell.complete(line, len(line))

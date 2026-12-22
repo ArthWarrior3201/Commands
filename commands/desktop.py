@@ -13,6 +13,9 @@ import tkinter as tk
 from tkinter import messagebox, filedialog
 
 from . import ui
+from .remote import RemoteWindow
+
+APP = "Odus" if Path(sys.executable).stem.lower() == "odus" else "Commands"
 from .sky import PALETTES, Sky, selected_theme, themes
 
 
@@ -28,7 +31,7 @@ def engine_command():
 class Workspace:
     def __init__(self, root):
         self.root = root
-        root.title("Commands")
+        root.title(APP)
         root.geometry("1010x680")
         root.minsize(780, 540)
         self.font = {"win32":"Segoe UI", "darwin":"Helvetica Neue"}.get(sys.platform, "DejaVu Sans")
@@ -46,6 +49,8 @@ class Workspace:
         self.sidebar.pack_propagate(False)
         self.brand = tk.Canvas(self.sidebar, height=76, highlightthickness=0)
         self.brand.pack(fill="x")
+        self.heading("SESSIONS")
+        self.button(self.sidebar, "＋  SSH connection", lambda: RemoteWindow(self)).pack(fill="x", padx=12)
         self.heading("QUICK ACTIONS")
         for label, line in [("Install an app", "odus install "), ("Download file", 'odus download-file ""'),
                             ("View speed limits", "odus managers"), ("Command guide", "help")]:
@@ -101,6 +106,8 @@ class Workspace:
         self.start()
         self.poll()
         self.entry.focus_set()
+        if len(sys.argv) > 1 and sys.argv[1] == "ssh":
+            RemoteWindow(self, " ".join(sys.argv[1:]))
 
     def button(self, parent, label, action):
         item = tk.Label(parent, text=label, font=(self.font, 13), cursor="hand2", takefocus=1,
@@ -170,7 +177,7 @@ class Workspace:
         for i, color in enumerate(colors):
             y = 28 + i*8
             self.brand.create_line(24, y, 46-i*4, y, width=5, fill=color, capstyle="round")
-        self.brand.create_text(62, 36, anchor="w", text="Commands", font=(self.font, 20, "bold"), fill="#f4f7ff")
+        self.brand.create_text(62, 36, anchor="w", text=APP, font=(self.font, 20, "bold"), fill="#f4f7ff")
         self.sky.name = name
         self.sky.draw()
         self.style_buttons()
@@ -316,6 +323,10 @@ class Workspace:
             return
         line = self.entry.get().strip()
         if not line:
+            return
+        if line.split()[0].lower() == "ssh" or [w.lower() for w in line.split()[:2]] == ["odus", "ssh"]:
+            RemoteWindow(self, line.split(None, 1)[1] if line.lower().startswith("odus ") else line)
+            self.entry.delete(0, "end")
             return
         self.busy = True
         self.status.configure(text="Running", fg=self.accent)

@@ -47,16 +47,45 @@ class Sky(tk.Canvas):
             return
         winter = self.name == "Christmas"
         hacker = self.name == "Hacker"
-        top, bottom = (("#03140e", "#0a3021") if hacker else
-                       ("#11283d", "#558da1") if winter else ("#24234b", "#875a89"))
+        top, bottom = (("#030d15", "#04503c") if hacker else
+                       ("#121937", "#4c9dbe") if winter else ("#130e38", "#b34d99"))
         for y in range(height):
             self.create_line(0, y, width, y, fill=blend(top, bottom, y / height))
         rng = random.Random(120)
+        if hacker:
+            for i in range(-16, 17):
+                self.create_line(width*.7, 83, width*.7+i*88, height, fill="#14664d")
+            for i in range(10):
+                y = 88+i*i
+                self.create_line(0,y,width,y,fill="#155944")
+            for r in (36,44,58,68):
+                self.create_arc(154-r,80-r,154+r,80+r,start=225,extent=203,
+                                outline="#168760",style="arc",width=2)
         if not hacker:
             for _ in range(width // 9):
                 x, y = rng.randrange(width), rng.randrange(height)
                 self.create_line(x, y, x+1, y+1, fill="#d6e9f6")
             cx = int(width * .77)
+            for j in range(36):
+                x = rng.randrange(width)
+                y = rng.randrange(5,100)
+                self.create_line(x-2,y,x+3,y,fill="#faf1cf")
+                self.create_line(x,y-2,x,y+3,fill="#faf1cf")
+            if winter:
+                for i in range(26):
+                    x = i * width / 25
+                    y = 9 + 12*math.sin(i*math.pi/8)**2
+                    self.create_line(x,y,x+width/25,9+12*math.sin((i+1)*math.pi/8)**2,fill="#8791af")
+                    color = ("#fd7995","#ffd781","#95f8d8","#b69bf9")[i%4]
+                    self.create_oval(x-5,y-2,x+5,y+9,fill=blend(top,color,.28),outline="")
+                    self.create_oval(x-2,y,x+2,y+6,fill=color,outline="")
+            else:
+                for i in range(24):
+                    r = 68-i*2
+                    self.create_oval(cx-r,122-r,cx+r,122+r,fill=blend("#91578c","#ffe5ac",i/23),outline="")
+                for i in range(7):
+                    y=95+i*8
+                    self.create_line(cx-47,y,cx+47,y,fill="#925b90",width=2)
             if winter:
                 for size in range(58, 29, -2):
                     color = blend("#244760", "#76a0af", (58-size)/28)
@@ -77,7 +106,14 @@ class Sky(tk.Canvas):
                         self.tree(x, y+4, rng.randrange(18, 48), color)
                 self.create_polygon(*points, (width, height), fill=color, outline="")
             if winter:
-                self.santa(cx-45, height-63)
+                for i in range(3):
+                    x = width-145 + 48*i
+                    y = height-38-i%2*13
+                    self.create_rectangle(x,y,x+34,y+30,fill="#392d45",outline="")
+                    self.create_polygon(x-6,y,x+17,y-18,x+40,y,fill="#d6f4fd")
+                    for offset in (4,22):
+                        self.create_rectangle(x+offset,y+7,x+offset+7,y+17,fill="#ffcf72",outline="")
+                self.santa(cx-69, height-63)
         label = {"Christmas":"Merry Christmas", "Hacker":"Matrix", "Rainbow":"Spectrum"}[self.name]
         self.create_text(26, 62, anchor="w", text=label, fill="#eefff9",
                          font=(self.title_font, 29, "bold"))

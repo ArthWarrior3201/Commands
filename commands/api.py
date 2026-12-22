@@ -669,6 +669,84 @@ def _store_set(sh, p):
 
 
 # ------------------------------------------------------------- calling
+@method("time.now", "Device time in UTC and local time with offset.")
+def clock_now(sh, p):
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
+    return {"utc": now.isoformat(), "local": now.astimezone().isoformat(), "epoch": now.timestamp()}
+
+
+@method("net.https", "Fetch one HTTPS resource, up to 1 MiB.", "url")
+@method("web.health", "Check HTTPS status, response time and content type.", "url")
+def https_get(sh, p):
+    import urllib.request
+    import urllib.error
+    import urllib.parse
+    from .odus.odus import ssl_context
+    url, = _need(p, "url")
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None:
+        raise ApiError("bad_params", "Use an HTTPS URL without credentials.")
+    class SingleRequest(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            return None
+    opener = urllib.request.build_opener(SingleRequest(), urllib.request.HTTPSHandler(context=ssl_context()))
+    start = time.monotonic()
+    try:
+        response = opener.open(url, timeout=10)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        data = response.read(1048577)
+        return {"status": response.status, "milliseconds": round((time.monotonic()-start)*1000),
+                "type": response.headers.get_content_type(), "truncated": len(data)>1048576,
+                "text": data[:1048576].decode("utf-8","replace")}
+
+
+@method("net.exchange", "Send one UTF-8 message over TCP or UDP and read one reply.", "protocol, host, port, text")
+def exchange(sh, p):
+    protocol, host, port, text = _need(p, "protocol", "host", "port", "text")
+    payload = text.encode("utf-8")
+    if protocol not in ("tcp","udp") or not 1 <= int(port) <= 65535 or not 0 < len(payload) <= 16384:
+        raise ApiError("bad_params", "Use tcp or udp, a valid port and 1–16384 bytes of text.")
+    kind = socket.SOCK_STREAM if protocol == "tcp" else socket.SOCK_DGRAM
+    family, _, _, _, address = socket.getaddrinfo(host, int(port), type=kind)[0]
+    with socket.socket(family, kind) as conn:
+        conn.settimeout(8)
+        conn.connect(address)
+        conn.sendall(payload)
+        return {"text": conn.recv(65536).decode("utf-8", "replace")}
+
+
+@method("fs.list", "List a local folder.", "path")
+def list_files(sh, p):
+    from pathlib import Path
+    path, = _need(p, "path")
+    return sorted(item.name for item in Path(path).expanduser().iterdir())
+
+
+@method("fs.read", "Read a local UTF-8 file up to 1 MiB.", "path")
+def read_file(sh, p):
+    from pathlib import Path
+    path, = _need(p, "path")
+    with Path(path).expanduser().open("rb") as stream:
+        data = stream.read(1048577)
+    if len(data) > 1048576:
+        raise ApiError("too_large","File exceeds 1 MiB.")
+    return data.decode("utf-8")
+
+
+@method("fs.create", "Create a new UTF-8 file without overwriting.", "path, text")
+def create_file(sh, p):
+    from pathlib import Path
+    path, text = _need(p, "path","text")
+    with Path(path).expanduser().open("x", encoding="utf-8") as stream:
+        stream.write(text)
+    return True
+
+
+
+
 def call(sh, name, params, from_session=True):
     m = METHODS.get(name)
     if not m:
@@ -718,7 +796,14 @@ class Server:
                     rid = msg.get("id")
                     if not secrets.compare_digest(str(msg.get("token", "")), self.token):
                         raise ApiError("bad_token", "wrong or missing token")
-                    res = {"id": rid, "result": call(self.sh, str(msg.get("method", "")), msg.get("params") or {})}
+                    name = str(msg.get("method", ""))
+                    params = msg.get("params") or {}
+                    if backends.desktop_prompt and name not in ("time.now", "api.methods", "api.version"):
+                        details = json.dumps(params, ensure_ascii=False)
+                        if len(details) > 1600 or not backends.desktop_prompt(
+                                f"Allow this app to use Commands API once?\n{name}\n{details}"):
+                            raise ApiError("denied", "Permission denied or request too large for review.")
+                    res = {"id": rid, "result": call(self.sh, name, params)}
                 except ApiError as e:
                     res = {"id": rid, "error": {"code": e.code, "message": str(e)}}
                 except (ValueError, AttributeError):

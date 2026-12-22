@@ -833,7 +833,7 @@ def asset_rank(name, system=None, machine=None):
 def github_asset(repo):
     releases = github_json(f"/repos/{GITHUB_OWNER}/{urllib.parse.quote(repo)}/releases?per_page=100")
     for release in sorted(releases, key=lambda r: bool(r.get("prerelease"))):
-        if release.get("draft"):
+        if release.get("draft") or release.get("tag_name", "").startswith("otk-v"):
             continue
         assets = [(asset_rank(a["name"]), a) for a in release.get("assets", [])]
         rank, asset = max(assets, key=lambda pair: pair[0], default=(0, None))
@@ -1013,21 +1013,32 @@ def install_github(repo, req):
 
 OTK_WARNING = ("Odus ToolKit is for ethical use only. Use it only on systems you own or have "
                "permission to administer. You are responsible for your actions. Install OTK?")
-OTK_SCRIPT = """#!/bin/sh
-set -eu
-case "${1:-help}" in
-  interfaces) ip -brief address ;;
-  routes) ip route show ;;
-  counters) cat /proc/net/dev ;;
-  dns) cat /etc/resolv.conf ;;
-  sockets) ss -s ;;
-  links) ip -s link ;;
-  health) ip -brief link && ip route show default && ss -s ;;
-  help) echo 'Odus ToolKit • local diagnostics'
-        echo 'odus otk <health | interfaces | routes | counters | dns | sockets | links>' ;;
-  *) echo 'Unknown diagnostic. Run odus otk help.' >&2; exit 2 ;;
-esac
-"""
+
+
+def otk_asset():
+    # Each published asset declares its full list of tested major.minor versions.
+    matches = []
+    page = 1
+    while True:
+        releases = github_json(f"/repos/{GITHUB_OWNER}/Odus/releases?per_page=100&page={page}")
+        for release in releases:
+            tag = release["tag_name"]
+            if release.get("draft") or not re.fullmatch(r"otk-v[0-9]+(?:\.[0-9]+)+", tag):
+                continue
+            for asset in release["assets"]:
+                match = re.fullmatch(r"otk-linux-odus-([0-9._]+)\.sh", asset["name"])
+                if match and VERSION in match[1].split("_"):
+                    matches.append((tuple(map(int, tag[5:].split("."))), tag, asset))
+        if len(releases) < 100:
+            break
+        page += 1
+    if not matches:
+        raise ValueError(f"No OTK release supports Odus {VERSION}.")
+    _, tag, asset = max(matches, key=lambda row: row[0])
+    url = f"https://github.com/{GITHUB_OWNER}/Odus/releases/download/{tag}/{asset['name']}"
+    if asset["browser_download_url"] != url or not (asset.get("digest") or "").startswith("sha256:"):
+        raise ValueError("OTK release metadata is incomplete.")
+    return asset
 
 
 def otk_path():
@@ -1049,11 +1060,16 @@ def install_otk(req):
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent) as staging:
             script = Path(staging) / "otk.sh"
-            data = OTK_SCRIPT.encode()
-            req.budget.pace("disk", len(data), req.preset.disk_mib)
-            script.write_bytes(data)
+            import hashlib
+            asset = otk_asset()
+            say(f"Downloading {asset['browser_download_url']}")
+            with urllib.request.urlopen(asset["browser_download_url"], timeout=30, context=ssl_context()) as src:
+                with script.open("wb") as out:
+                    transfer(src, out, req, network=True, total=asset["size"])
+            if hashlib.sha256(script.read_bytes()).hexdigest() != asset["digest"][7:]:
+                raise ValueError("OTK checksum mismatch.")
             script.replace(path)
-    except OSError as error:
+    except (OSError, ValueError, http.client.HTTPException) as error:
         say(str(error))
         return FAILED
     say("Odus ToolKit installed. Run odus otk help.")

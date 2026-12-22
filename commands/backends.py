@@ -32,6 +32,8 @@ def wait(proc) -> int:
 def run_process(argv_or_line, stdin_text=None, capture=False, env=None, shell_line=False):
     """Runs a program attached to this console. Returns (rc, output or None)."""
     kw = {"cwd": os.getcwd(), "env": env}
+    if desktop_prompt and stdin_text is None:
+        kw["stdin"] = subprocess.DEVNULL
     if stdin_text is not None:
         kw["stdin"] = subprocess.PIPE
     if capture:

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install pyinstaller==6.22.3 pillow
+      - run: python -m pip install pyinstaller==6.22.3 paramiko==4.0.0 pillow
       - run: python -m PyInstaller --noconfirm packaging/desktop.spec
       - name: Verify bundled engine and build Windows installer
         shell: pwsh
@@ -34,8 +34,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install pyinstaller==6.22.3
-      - run: python -m unittest discover -s tests
+      - run: python -m pip install pyinstaller==6.22.3 paramiko==4.0.0
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y xvfb xauth xclip
+      - run: xvfb-run -a python -m unittest discover -s tests
       - run: python build.py source
       - run: python -m PyInstaller --noconfirm packaging/desktop.spec
       - name: Verify bundled engine and package desktop files

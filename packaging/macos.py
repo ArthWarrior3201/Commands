@@ -1,6 +1,8 @@
 """Create and verify the universal desktop app and disk image on a Mac."""
 from pathlib import Path
 import shutil
+import os
+product = os.environ.get("DESKTOP_PRODUCT", "Commands")
 import subprocess
 import sys
 import tempfile
@@ -19,18 +21,18 @@ def main():
         work = Path(temp)
         run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--distpath", work / "dist",
             "--workpath", work / "build", "packaging/desktop.spec")
-        app = work / "dist" / "Commands.app"
+        app = work / "dist" / (product + ".app")
         run("codesign", "--verify", "--deep", "--strict", app)
-        run("lipo", app / "Contents/MacOS/Commands", "-verify_arch", "x86_64", "arm64")
-        run(app / "Contents/MacOS/Commands", "--version")
-        archive = work / "Commands-macOS.app.zip"
+        run("lipo", app / "Contents/MacOS" / product, "-verify_arch", "x86_64", "arm64")
+        run(app / "Contents/MacOS" / product, "--version")
+        archive = work / (product + "-macOS.app.zip")
         run("ditto", "-c", "-k", "--keepParent", app, archive)
         staging = work / "image"
         staging.mkdir()
         (staging / "Applications").symlink_to("/Applications")
         app = app.rename(staging / app.name)
-        image = work / "Commands.dmg"
-        run("hdiutil", "create", "-format", "UDZO", "-volname", "Commands", "-srcfolder", staging, image)
+        image = work / (product + ".dmg")
+        run("hdiutil", "create", "-format", "UDZO", "-volname", product, "-srcfolder", staging, image)
         run("hdiutil", "verify", image)
         for asset in (archive, image):
             shutil.copy2(asset, DIST / asset.name)

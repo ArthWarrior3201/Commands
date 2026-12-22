@@ -152,3 +152,20 @@ Run `commands api` for the live list. *window* = needs to be started from a Comm
 The server only listens on `127.0.0.1` and refuses any request without the
 window's token, which only programs started from that window receive. Machine
 PATH and machine variables still need an administrator window (`sudo ...`).
+
+
+## Desktop 1.2
+
+The version 1 protocol and session token still apply. The desktop asks before
+each connected app request except version, method discovery and clock reads.
+Requests too large to review are declined. The token belongs to the local
+session and is never sent to SSH hosts.
+
+- `time.now` returns local time, UTC and Unix seconds.
+- `net.https` and `web.health` take an HTTPS `url`, including an optional
+  port. They fetch one resource and return status, response time, type and up
+  to 1 MiB of text. Redirects are reported directly.
+- `net.exchange` takes `protocol` (tcp or udp), `host`, `port` and UTF-8
+  `text`. Each request sends one message and reads one reply.
+- `fs.list`, `fs.read` and `fs.create` take `path`. Create also requires
+  `text` and refuses to overwrite a file. Use `fs.trash` for removal.
